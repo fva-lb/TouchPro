@@ -41,15 +41,21 @@ and the tap handling here. Those parts are written for TouchPro rather than copi
 
 ## Download
 
-Grab **TouchPro-1.0.0-macOS-unsigned.zip** from the [Releases](https://github.com/fva-lb/TouchPro/releases) page (Apple silicon).
-No Xcode needed. Unzip it, drag **TouchPro.app** to `/Applications`, then, because the build is not notarized, open it once with
-right click → **Open**, or run:
+**One command** (it asks before installing; Apple silicon, no Xcode needed):
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/TouchPro.app
+curl -fsSL https://raw.githubusercontent.com/fva-lb/TouchPro/main/install.sh | bash
 ```
 
-Then allow it in **System Settings → Privacy & Security → Accessibility**. The SHA-256 of the zip is in the release notes.
+It finds the latest release, checks the SHA-256, installs `TouchPro.app` in `/Applications`, removes the quarantine flag and opens
+the Accessibility settings, where you turn TouchPro on (only you can do that step). If you prefer to read the script first:
+`curl -fsSL https://raw.githubusercontent.com/fva-lb/TouchPro/main/install.sh -o install.sh && less install.sh && bash install.sh`.
+
+**By hand:** download **TouchPro-macOS-unsigned.zip** from [Releases](https://github.com/fva-lb/TouchPro/releases), unzip, drag
+**TouchPro.app** to `/Applications`, and because the build is not notarized open it once with right click → **Open**, or run
+`xattr -dr com.apple.quarantine /Applications/TouchPro.app`. Then allow it in **System Settings → Privacy & Security → Accessibility**.
+
+The app is only ad-hoc signed, so you trust this repository and its owner when you run it; the code is open for you to read.
 
 ## Install and build (from source)
 
@@ -97,7 +103,7 @@ automático (o ponteiro fica na própria tela) e a opção de o ponteiro sempre 
 esconder o ponteiro à sua escolha, inverter o swipe de 3 dedos entre mesas, clique secundário em um seletor só (dois dedos, um dedo
 segurando 1 s, os dois ou desligado) e configurações com opções aninhadas.
 
-**Baixar pronto:** em [Releases](https://github.com/fva-lb/TouchPro/releases), baixe o zip, arraste o TouchPro.app para `/Applications` e abra a primeira vez com botão direito → Abrir (o app não é notarizado), ou rode `xattr -dr com.apple.quarantine /Applications/TouchPro.app`.
+**Baixar pronto (um comando, pergunta antes de instalar):** `curl -fsSL https://raw.githubusercontent.com/fva-lb/TouchPro/main/install.sh | bash`. Ele acha a última versão, confere o SHA-256, instala em `/Applications`, tira a quarentena e abre os ajustes de Acessibilidade, onde só você pode ligar o TouchPro. Ou baixe o zip em [Releases](https://github.com/fva-lb/TouchPro/releases), arraste o TouchPro.app para `/Applications` e abra a primeira vez com botão direito → Abrir (o app não é notarizado).
 
 **Compilar:** `scripts/build_install_run.sh` compila, instala em `/Applications/TouchPro.app` e abre. Depois permita o TouchPro em
 Ajustes do Sistema → Privacidade e Segurança → Acessibilidade (e Monitoramento de Entrada, se a sua tela precisar).
