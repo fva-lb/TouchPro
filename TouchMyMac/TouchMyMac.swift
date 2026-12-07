@@ -79,9 +79,6 @@ class TouchMyMac: NSObject, ObservableObject {
     /// the iPad app does: tap/drag fire immediately (no hold delay) and scrolling has no inertia.
     static let playbackAppBundleIdentifier = "com.multitracks.custommixplayer"
 
-    /// True while Playback is the frontmost app and the iPad-like touch behavior is active.
-    @Published private(set) var isPlaybackModeActive = false
-
     let touchManager: TUCTouchInputManager
     @Published var touches = [TUCTouch]()
     
@@ -120,8 +117,6 @@ class TouchMyMac: NSObject, ObservableObject {
     @Published var isMagnificationEnabled = false
     @Published var isThreeFingerSwipeEnabled = true
     @Published var isThreeFingerSwipeSpacesEnabled = true
-    @Published var isControlDragEnabled = true
-    @Published var isSmallTargetAssistEnabled = true
     @Published var isFourFingerSwipeUpKeyboardEnabled = true
     @Published var fiveFingerHoldShortcutSpec: String = "fn"
     @Published var isFiveFingerHoldShortcutEnabled = true
@@ -465,7 +460,7 @@ class TouchMyMac: NSObject, ObservableObject {
 
         checkAccessibilityAccessGranted()
         isInputMonitoringGranted = Self.inputMonitoringAccess == kIOHIDAccessTypeGranted
-        updatePlaybackMode(forFrontmostBundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        updateSliderGrab(forFrontmostBundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         addDiagnosticsEvent("Initialized model")
     }
 
@@ -482,28 +477,13 @@ class TouchMyMac: NSObject, ObservableObject {
     /// hold timing already gives the tap-vs-momentum-scroll-vs-hold-and-drag feel this app is after.
     @objc func frontmostApplicationDidChange(_ notification: Notification) {
         let bundleIdentifier = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
-        updatePlaybackMode(forFrontmostBundleIdentifier: bundleIdentifier)
+        updateSliderGrab(forFrontmostBundleIdentifier: bundleIdentifier)
     }
 
-    private func applyPlaybackGestureStyle() {
-        // Tap-and-scroll style (one finger taps to click and scrolls as soon as it moves, sliders and scroll bars
-        // grab at once) is the only style, in every app. Playback also gets the sideways scrolling.
-        touchManager.pressesDraggableControlsImmediately = true
-        touchManager.oneFingerAlwaysPresses = false
-        touchManager.oneFingerScrollsSideways = isPlaybackModeActive
-    }
-
-    private func updatePlaybackMode(forFrontmostBundleIdentifier bundleIdentifier: String?) {
-        let shouldActivate = bundleIdentifier == Self.playbackAppBundleIdentifier
-        guard shouldActivate != isPlaybackModeActive else { return }
-        isPlaybackModeActive = shouldActivate
-
-        touchManager.smallButtonAssistEnabled = shouldActivate
-        touchManager.directionalButtonAssistEnabled = shouldActivate
-        applyPlaybackGestureStyle()
-        addDiagnosticsEvent(shouldActivate
-            ? "Playback mode engaged: button assists, one finger always hold-and-drag, two fingers scroll sideways"
-            : "Playback mode disengaged: normal touch behavior")
+    /// A finger that lands on one of Playback's faders presses it at once instead of after the hold time.
+    /// Everything else is the same in every app: no touch assists, no Playback-only modes.
+    private func updateSliderGrab(forFrontmostBundleIdentifier bundleIdentifier: String?) {
+        touchManager.slidersPressAtOnce = bundleIdentifier == Self.playbackAppBundleIdentifier
     }
 
     @objc func accessibilityPermissionsDidChange() {
@@ -704,8 +684,6 @@ extension TouchMyMac {
             "isMagnificationEnabled" : true,
             "isThreeFingerSwipeEnabled" : true,
             "isThreeFingerSwipeSpacesEnabled" : true,
-            "isControlDragEnabled" : true,
-            "isSmallTargetAssistEnabled" : true,
             "isFourFingerSwipeUpKeyboardEnabled" : true,
             "fiveFingerHoldShortcutSpec" : "fn",
             "isFiveFingerHoldShortcutEnabled" : true,
@@ -746,8 +724,6 @@ extension TouchMyMac {
             $ignoreOriginTouches.assign(to: \.ignoreOriginTouches, on: touchManager),
             $isThreeFingerSwipeEnabled.assign(to: \.threeFingerSwipeEnabled, on: touchManager),
             $isThreeFingerSwipeSpacesEnabled.assign(to: \.threeFingerSwipeSpacesEnabled, on: touchManager),
-            $isControlDragEnabled.assign(to: \.dragsControlsDirectly, on: touchManager),
-            $isSmallTargetAssistEnabled.assign(to: \.assistsSmallTargets, on: touchManager),
             $isFourFingerSwipeUpKeyboardEnabled.assign(to: \.fourFingerSwipeUpKeyboardEnabled, on: touchManager),
             $fiveFingerHoldShortcutSpec.assign(to: \.fiveFingerHoldShortcutSpec, on: touchManager),
             $isFiveFingerHoldShortcutEnabled.assign(to: \.fiveFingerHoldShortcutEnabled, on: touchManager),
@@ -774,8 +750,6 @@ extension TouchMyMac {
         isMagnificationEnabled = defaults.bool(forKey: "isMagnificationEnabled")
         isThreeFingerSwipeEnabled = defaults.bool(forKey: "isThreeFingerSwipeEnabled")
         isThreeFingerSwipeSpacesEnabled = defaults.bool(forKey: "isThreeFingerSwipeSpacesEnabled")
-        isControlDragEnabled = defaults.bool(forKey: "isControlDragEnabled")
-        isSmallTargetAssistEnabled = defaults.object(forKey: "isSmallTargetAssistEnabled") as? Bool ?? true
         isFourFingerSwipeUpKeyboardEnabled = defaults.object(forKey: "isFourFingerSwipeUpKeyboardEnabled") as? Bool ?? true
         fiveFingerHoldShortcutSpec = defaults.string(forKey: "fiveFingerHoldShortcutSpec") ?? "fn"
         let savedFourFingerSequence = defaults.string(forKey: "fourFingerSwipeLeftSequenceSpec")
@@ -786,8 +760,6 @@ extension TouchMyMac {
         }
         touchManager.threeFingerSwipeEnabled = isThreeFingerSwipeEnabled
         touchManager.threeFingerSwipeSpacesEnabled = isThreeFingerSwipeSpacesEnabled
-        touchManager.dragsControlsDirectly = isControlDragEnabled
-        touchManager.assistsSmallTargets = isSmallTargetAssistEnabled
         touchManager.fourFingerSwipeUpKeyboardEnabled = isFourFingerSwipeUpKeyboardEnabled
         touchManager.fiveFingerHoldShortcutSpec = fiveFingerHoldShortcutSpec
         isFiveFingerHoldShortcutEnabled = defaults.bool(forKey: "isFiveFingerHoldShortcutEnabled")
@@ -811,7 +783,8 @@ extension TouchMyMac {
         isCursorAlwaysHidden = defaults.bool(forKey: "isCursorAlwaysHidden")
         touchManager.smoothDirectScroll = true
         touchManager.tapScrollStyleEverywhere = true
-        applyPlaybackGestureStyle()
+        touchManager.dragsControlsDirectly = false
+        touchManager.assistsSmallTargets = false
         isDirectDeliveryEnabled = defaults.bool(forKey: "isDirectDeliveryEnabled")
         touchManager.directDelivery = isDirectDeliveryEnabled
         isPointerFollowingWhileScrolling = defaults.bool(forKey: "isPointerFollowingWhileScrolling")
@@ -845,8 +818,6 @@ extension TouchMyMac {
         defaults.set(isMagnificationEnabled, forKey: "isMagnificationEnabled")
         defaults.set(isThreeFingerSwipeEnabled, forKey: "isThreeFingerSwipeEnabled")
         defaults.set(isThreeFingerSwipeSpacesEnabled, forKey: "isThreeFingerSwipeSpacesEnabled")
-        defaults.set(isControlDragEnabled, forKey: "isControlDragEnabled")
-        defaults.set(isSmallTargetAssistEnabled, forKey: "isSmallTargetAssistEnabled")
         defaults.set(isFourFingerSwipeUpKeyboardEnabled, forKey: "isFourFingerSwipeUpKeyboardEnabled")
         defaults.set(fiveFingerHoldShortcutSpec, forKey: "fiveFingerHoldShortcutSpec")
         defaults.set(isFiveFingerHoldShortcutEnabled, forKey: "isFiveFingerHoldShortcutEnabled")
@@ -1115,14 +1086,6 @@ extension TouchMyMac {
         case \.isThreeFingerSwipeEnabled:
             return(L("Three-Finger Swipe Up"),
                    L("Swipe up with three fingers to open Mission Control."))
-
-        case \.isControlDragEnabled:
-            return(L("Drag Controls Directly"),
-                   L("Sliders, scroll bars, dividers, window title bars and windows in Mission Control follow your finger right away. Elsewhere, dragging scrolls unless you hold still first."))
-
-        case \.isSmallTargetAssistEnabled:
-            return(L("Small Target Assist"),
-                   L("A finger that lands a little beside a divider, a window's edge or corner, or a window's close, minimize or zoom button still gets it, and the top of a window drags it in apps that don't report a title bar. In Mission Control, desktops show their close buttons while your finger is on them."))
 
         case \.isThreeFingerSwipeSpacesEnabled:
             return(L("Three-Finger Swipe Left / Right"),

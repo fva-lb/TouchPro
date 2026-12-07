@@ -96,6 +96,7 @@ static const CGFloat kScrollVerticalDominance = 1.5;
 // YouTube video taps: the first tap waits for a possible second one (double tap seeks 10 s instead of clicking).
 @property BOOL videoTapPending;
 @property NSInteger videoTapToken;
+@property BOOL fingerOnSlider; // the control under the finger is a slider (see `slidersPressAtOnce`)
 @property (strong) NSDate *quickTimeLastVideoTapDate; // a first tap on the video, waiting for a second
 @property (assign) CGPoint quickTimeLastVideoTapLocation;
 @property (strong) NSDate *videoSeekChainDate; // when the last double-tap seek happened, so more taps keep seeking
@@ -170,7 +171,7 @@ static const CGFloat kSmallButtonMaxSidePoints = 32; // elements wider or taller
 static const CGFloat kDirectionalButtonExpansionFactor = 2.0; // a Playback-mode button's clickable area grows to this many times its own size, downward and to the left
 static const CGFloat kDirectionalButtonSearchRadiusPoints = kSmallButtonMaxSidePoints * kDirectionalButtonExpansionFactor; // how far up/right of a touch to look for a button whose expanded area reaches back to it
 
-static BOOL TUCDraggableControlAtLocation(CGPoint location, CGFloat splitterReach, CGFloat titleBarHeight, CGPoint *pressLocation, BOOL *isWindowChrome);
+static BOOL TUCDraggableControlAtLocation(CGPoint location, CGFloat splitterReach, CGFloat titleBarHeight, CGPoint *pressLocation, BOOL *isWindowChrome, BOOL *isSlider);
 static BOOL TUCIsOnMissionControlDesktopBar(CGPoint location);
 static BOOL TUCFindNearbyWindowButton(CGPoint location, CGFloat reach, CGPoint *buttonLocation);
 static BOOL TUCFindNearbySmallButton(CGPoint location, CGFloat reach, CGPoint *buttonLocation);
@@ -513,6 +514,7 @@ static const NSTimeInterval kTwoFingerTapMaxDuration = 0.5;
         // Read before this touch-down stops the inertia.
         self.cursorTouchStoppedMomentum = [TUCCursorUtilities sharedInstance].momentumScrollSpeed >= kTapStopsMomentumSpeed;
         self.controlUnderCursorTouch = TUCControlUnderTouchOther;
+        self.fingerOnSlider = NO;
         [TUCCursorUtilities sharedInstance].directDeliveryBypass = NO;
         [self releaseOptionForDesktopBar];
         self.fingerOnDesktopBar = NO;
@@ -818,7 +820,7 @@ static const NSTimeInterval kTwoFingerTapMaxDuration = 0.5;
                 && [[NSDate date] timeIntervalSinceDate:self.cursorTouchBeganDate] < kControlLookupWait) {
                 return; // the answer is usually back within a few milliseconds
             }
-            if (self.controlUnderCursorTouch == TUCControlUnderTouchDraggable && self.dragsControlsDirectly) {
+            if (self.controlUnderCursorTouch == TUCControlUnderTouchDraggable && (self.dragsControlsDirectly || (self.slidersPressAtOnce && self.fingerOnSlider))) {
                 [self beginControlDrag];
                 return;
             }
@@ -872,12 +874,14 @@ static const NSTimeInterval kTwoFingerTapMaxDuration = 0.5;
         // skipped: they make dozens of Accessibility calls each (hundreds of ms), and a finger on a slider
         // isn't tapping one. The window-button search stays: title bars count as draggable.
         BOOL isWindowChrome = NO;
-        BOOL draggable = TUCDraggableControlAtLocation(location, splitterReach, titleBarHeight, &pressLocation, &isWindowChrome);
+        BOOL isSlider = NO;
+        BOOL draggable = TUCDraggableControlAtLocation(location, splitterReach, titleBarHeight, &pressLocation, &isWindowChrome, &isSlider);
         BOOL onDesktopBar = assists && draggable && TUCIsOnMissionControlDesktopBar(location);
         void (^applyDraggable)(void) = ^{
             typeof(self) strongSelf = weakSelf;
             if (strongSelf.controlLookupSession == session && strongSelf.controlUnderCursorTouch == TUCControlUnderTouchPending) {
                 strongSelf.controlUnderCursorTouch = draggable ? TUCControlUnderTouchDraggable : TUCControlUnderTouchOther;
+                strongSelf.fingerOnSlider = draggable && isSlider;
                 [TUCCursorUtilities sharedInstance].directDeliveryBypass = draggable && isWindowChrome;
                 strongSelf.controlPressLocation = pressLocation;
                 strongSelf.fingerOnDesktopBar = onDesktopBar;
@@ -1001,8 +1005,8 @@ static void TUCPostOptionKey(bool down) {
         && [[NSDate date] timeIntervalSinceDate:self.cursorTouchBeganDate] < kControlLookupWait) {
         return NO;
     }
-    BOOL pressAtOnce = self.pressesDraggableControlsImmediately && self.dragsControlsDirectly
-        && self.controlUnderCursorTouch == TUCControlUnderTouchDraggable;
+    BOOL pressAtOnce = self.controlUnderCursorTouch == TUCControlUnderTouchDraggable
+        && ((self.pressesDraggableControlsImmediately && self.dragsControlsDirectly) || (self.slidersPressAtOnce && self.fingerOnSlider));
     if (self.oneFingerAlwaysPresses) {
         if (!self.cursorTouchQualifiedForTap || self.cursorTouchDidHold || self.sessionMaxTouchCount >= 2
             || self.cursorTouchStoppedMomentum || self.cursorTouchBeganDate == nil) {
@@ -1768,8 +1772,9 @@ static BOOL TUCIsOnMissionControlDesktopBar(CGPoint location) {
  */
 /// `isWindowChrome` is set when the drag moves or resizes the window itself (title bar, toolbar, window edges and
 /// corners, Mission Control) rather than a control inside the app: only the window server can do that.
-static BOOL TUCDraggableControlAtLocation(CGPoint location, CGFloat splitterReach, CGFloat titleBarHeight, CGPoint *pressLocation, BOOL *isWindowChrome) {
+static BOOL TUCDraggableControlAtLocation(CGPoint location, CGFloat splitterReach, CGFloat titleBarHeight, CGPoint *pressLocation, BOOL *isWindowChrome, BOOL *isSlider) {
     *isWindowChrome = NO;
+    *isSlider = NO;
     static AXUIElementRef systemWide;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -1826,6 +1831,9 @@ static BOOL TUCDraggableControlAtLocation(CGPoint location, CGFloat splitterReac
     // In the gap between a split view's panes, a divider further off is still the one meant.
     BOOL onSlider = [underFingerRole isEqualToString:(__bridge NSString *)kAXSliderRole]
         || [parentRole isEqualToString:(__bridge NSString *)kAXSliderRole];
+    *isSlider = onSlider
+        || [underFingerRole isEqualToString:(__bridge NSString *)kAXValueIndicatorRole]
+        || [parentRole isEqualToString:(__bridge NSString *)kAXValueIndicatorRole];
     BOOL inSplitGap = [underFingerRole isEqualToString:(__bridge NSString *)kAXSplitGroupRole];
     if (!onSlider && splitterReach > 0
         && TUCFindNearbySplitter(underFinger, location, inSplitGap ? 3 * splitterReach : splitterReach, pressLocation)) {
@@ -2850,6 +2858,13 @@ static const CGFloat kFourFingerPinchMaxTravelMM = 12.0f;   // the centre may dr
 
 - (void)setHidesCursorAlways:(BOOL)hidesCursorAlways {
     _hidesCursorAlways = hidesCursorAlways;
+    __weak typeof(self) weakSelf = self;
+    [TUCCursorUtilities sharedInstance].touchscreenFrameProvider = ^CGRect {
+        // The display's own bounds: TUCScreen's frame is flipped for the digitizer and is off when the displays
+        // differ in height or sit above or below each other.
+        TUCScreen *screen = [weakSelf touchscreen];
+        return screen == nil ? CGRectZero : CGDisplayBounds((CGDirectDisplayID)screen.id);
+    };
     [TUCCursorUtilities sharedInstance].hidesCursorAlways = hidesCursorAlways;
 }
 

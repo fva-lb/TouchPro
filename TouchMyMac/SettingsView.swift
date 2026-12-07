@@ -337,12 +337,6 @@ struct SettingsView: View {
 
     private var gesturesPane: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SettingsGroup(title: "Dragging") {
-                settingToggleRow(labels: model.uiLabels(for: \.isControlDragEnabled), isOn: $model.isControlDragEnabled)
-                sectionDivider
-                settingToggleRow(labels: model.uiLabels(for: \.isSmallTargetAssistEnabled), isOn: $model.isSmallTargetAssistEnabled)
-            }
-
             SettingsGroup(title: "Gesture Toggles") {
                 pickerRow(labels: (L("Secondary Click"),
                                    L("How to right-click with a finger: tap with two fingers at once (like a Mac trackpad), hold one finger still for one second (not on sliders, scroll bars or title bars), or both.")),

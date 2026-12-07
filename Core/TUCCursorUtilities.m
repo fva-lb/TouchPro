@@ -184,6 +184,7 @@ static void TUCPostEventDirect(CGEventRef event, TUCDirectTarget target) {
 @property BOOL isScrollGestureActive;
 @property BOOL isCursorHiddenForScroll;
 @property BOOL isCursorHiddenAlways;
+@property NSInteger alwaysHideCount; // hides made for "always hide the pointer" that are not yet shown again
 @property (strong) NSTimer *keepHiddenTimer;
 @property CGPoint scrollRemainder; // sub-pixel part of the deltas, carried into the next event
 @property CGPoint fingerScrollPosition; // total finger travel in this scroll gesture
@@ -978,55 +979,77 @@ static void TUCAllowCursorHidingInBackground(void) {
 
 - (void)setHidesCursorAlways:(BOOL)hidesCursorAlways {
     _hidesCursorAlways = hidesCursorAlways;
-    // Hide and show calls are counted by the system, so keep them paired and independent of the
-    // scroll hiding: both can be active at once and the pointer only returns when both are released.
-    if (hidesCursorAlways == _isCursorHiddenAlways) {
-        return;
-    }
     if (hidesCursorAlways) {
-        TUCAllowCursorHidingInBackground();
-        if (CGDisplayHideCursor(kCGNullDirectDisplay) != kCGErrorSuccess) {
-            return;
-        }
-        _isCursorHiddenAlways = YES;
         [self startKeepingCursorHidden];
+        [self updateAlwaysHiddenCursor];
     } else {
         [self stopKeepingCursorHidden];
-        CGDisplayShowCursor(kCGNullDirectDisplay);
+        [self setAlwaysHiddenCursorHidden:NO];
+    }
+}
+
+/// Hides the pointer while it is on the touchscreen and shows it again on the other displays. The system hides the
+/// pointer everywhere or nowhere, so this follows where the pointer is. Hide and show calls are counted by the system, so
+/// they are kept paired and independent of the scroll hiding: the pointer only returns when both are released.
+- (void)updateAlwaysHiddenCursor {
+    if (!_hidesCursorAlways) {
+        return;
+    }
+    BOOL onTouchscreen = YES;
+    CGRect frame = self.touchscreenFrameProvider != nil ? self.touchscreenFrameProvider() : CGRectZero;
+    if (!CGRectIsEmpty(frame)) {
+        CGEventRef event = CGEventCreate(NULL);
+        if (event != NULL) {
+            onTouchscreen = CGRectContainsPoint(frame, CGEventGetLocation(event));
+            CFRelease(event);
+        }
+    }
+    [self setAlwaysHiddenCursorHidden:onTouchscreen];
+}
+
+- (void)setAlwaysHiddenCursorHidden:(BOOL)hide {
+    if (hide) {
+        BOOL needsHide = !_isCursorHiddenAlways;
+        if (!needsHide) {
+            // The window server shows the pointer again when another app becomes active. Hide it again, but only when
+            // it actually came back.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            needsHide = CGCursorIsVisible();
+#pragma clang diagnostic pop
+        }
+        if (needsHide) {
+            TUCAllowCursorHidingInBackground();
+            if (CGDisplayHideCursor(kCGNullDirectDisplay) == kCGErrorSuccess) {
+                _isCursorHiddenAlways = YES;
+                ++_alwaysHideCount;
+            }
+        }
+    } else if (_isCursorHiddenAlways) {
+        // Every hide needs its own show: a count that grew while the pointer kept coming back would keep it hidden
+        // on the other displays.
+        while (_alwaysHideCount > 0) {
+            CGDisplayShowCursor(kCGNullDirectDisplay);
+            --_alwaysHideCount;
+        }
         _isCursorHiddenAlways = NO;
     }
 }
 
-/// The window server shows the pointer again when another app becomes active. Hide it again at once,
-/// and check now and then in case something else brought it back.
+/// Follows the pointer from display to display, and hides it again at once when another app becomes active.
 - (void)startKeepingCursorHidden {
     [self stopKeepingCursorHidden];
     [[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self
-                                                           selector:@selector(reassertHiddenCursor)
+                                                           selector:@selector(updateAlwaysHiddenCursor)
                                                                name:NSWorkspaceDidActivateApplicationNotification
                                                              object:nil];
-    self.keepHiddenTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self selector:@selector(reassertHiddenCursor) userInfo:nil repeats:YES];
+    self.keepHiddenTimer = [NSTimer scheduledTimerWithTimeInterval:0.03 target:self selector:@selector(updateAlwaysHiddenCursor) userInfo:nil repeats:YES];
 }
 
 - (void)stopKeepingCursorHidden {
     [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:self name:NSWorkspaceDidActivateApplicationNotification object:nil];
     [self.keepHiddenTimer invalidate];
     self.keepHiddenTimer = nil;
-}
-
-- (void)reassertHiddenCursor {
-    if (!_isCursorHiddenAlways) {
-        return;
-    }
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    BOOL visible = CGCursorIsVisible();
-#pragma clang diagnostic pop
-    // Only hide again when it actually came back, so the system's hide count doesn't keep growing.
-    if (visible) {
-        TUCAllowCursorHidingInBackground();
-        CGDisplayHideCursor(kCGNullDirectDisplay);
-    }
 }
 
 /// Hide and show calls are counted by the system, so this keeps them paired.

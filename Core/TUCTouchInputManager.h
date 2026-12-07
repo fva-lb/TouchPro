@@ -149,6 +149,14 @@ NS_ASSUME_NONNULL_BEGIN
 @property BOOL pressesDraggableControlsImmediately;
 
 /**
+ A finger that lands on a slider (a fader, a volume or timeline knob) presses it at once, as if `holdDuration` were 0
+ for that touch only; everything else keeps the normal hold timing. A narrower form of
+ `pressesDraggableControlsImmediately` that needs no `dragsControlsDirectly`, no title-bar, edge or divider
+ assists, and nothing but the slider role. Meant for Playback's faders. Default value is NO.
+ */
+@property BOOL slidersPressAtOnce;
+
+/**
  Playback-mode-specific: one finger always presses the mouse button and drags (hold-and-drag) with no
  hold delay, and a lifted finger that never moved clicks. Two fingers moving together scroll, locked
  to the horizontal axis. A press off a slider waits a moment for a second finger and for the button

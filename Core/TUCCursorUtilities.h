@@ -80,6 +80,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// Keeps the pointer hidden at all times (independent of scrolling), for setups where it is never needed.
 @property (nonatomic) BOOL hidesCursorAlways;
 
+/// Where the touchscreen is (global coordinates, top-left origin). With `hidesCursorAlways` on, the pointer is hidden
+/// only while it is on that display; on any other display it shows as usual. Without a frame it is hidden everywhere.
+@property (nonatomic, copy, nullable) CGRect (^touchscreenFrameProvider)(void);
+
 - (CGPoint)currentCursorLocation;
 
 - (void)moveCursorTo:(CGPoint)aLocation;
