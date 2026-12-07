@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Xcode user data
+*.xcuserstate
+xcuserdata/
+TouchMyMac.xcodeproj/project.xcworkspace/xcshareddata/
+
+# Build artifacts
+DerivedData/
+build/
+
+# Tooling caches
+.memsearch/
+
+# Personal working notes and local backups (not published)
+MEMORY.md
+backups/
+HANDOFF.md
