@@ -39,7 +39,19 @@ and the tap handling here. Those parts are written for TouchPro rather than copi
 - **Settings with nested options**: sub-options appear under their parent, revealed by an arrow, and each shortcut has its own
   on/off switch.
 
-## Install and build
+## Download
+
+Grab **TouchPro-1.0.0-macOS-unsigned.zip** from the [Releases](https://github.com/fva-lb/TouchPro/releases) page (Apple silicon).
+No Xcode needed. Unzip it, drag **TouchPro.app** to `/Applications`, then, because the build is not notarized, open it once with
+right click → **Open**, or run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/TouchPro.app
+```
+
+Then allow it in **System Settings → Privacy & Security → Accessibility**. The SHA-256 of the zip is in the release notes.
+
+## Install and build (from source)
 
 Requires macOS 12 or later and an external USB touchscreen.
 
@@ -85,5 +97,7 @@ automático (o ponteiro fica na própria tela) e a opção de o ponteiro sempre 
 esconder o ponteiro à sua escolha, inverter o swipe de 3 dedos entre mesas, clique secundário em um seletor só (dois dedos, um dedo
 segurando 1 s, os dois ou desligado) e configurações com opções aninhadas.
 
-**Instalar:** `scripts/build_install_run.sh` compila, instala em `/Applications/TouchPro.app` e abre. Depois permita o TouchPro em
+**Baixar pronto:** em [Releases](https://github.com/fva-lb/TouchPro/releases), baixe o zip, arraste o TouchPro.app para `/Applications` e abra a primeira vez com botão direito → Abrir (o app não é notarizado), ou rode `xattr -dr com.apple.quarantine /Applications/TouchPro.app`.
+
+**Compilar:** `scripts/build_install_run.sh` compila, instala em `/Applications/TouchPro.app` e abre. Depois permita o TouchPro em
 Ajustes do Sistema → Privacidade e Segurança → Acessibilidade (e Monitoramento de Entrada, se a sua tela precisar).
