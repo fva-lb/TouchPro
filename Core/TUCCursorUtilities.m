@@ -93,6 +93,32 @@ static TUCDirectTarget TUCResolveDirectTarget(CGPoint point, BOOL missionControl
     return result;
 }
 
+/// Whether the app has another ordinary window under this one on screen: this one is a dialog or alert over its main window.
+static BOOL TUCWindowHasSameAppWindowBelow(pid_t pid, int windowNumber) {
+    CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (list == NULL) {
+        return NO;
+    }
+    BOOL seen = NO, below = NO;
+    for (NSDictionary *info in (__bridge NSArray *)list) {
+        if ((pid_t)[info[(id)kCGWindowOwnerPID] intValue] != pid || [info[(id)kCGWindowLayer] integerValue] != 0
+            || [info[(id)kCGWindowAlpha] doubleValue] <= 0) {
+            continue;
+        }
+        if (seen) {
+            below = YES;
+            break;
+        }
+        seen = [info[(id)kCGWindowNumber] intValue] == windowNumber;
+    }
+    CFRelease(list);
+    return below;
+}
+
+static BOOL TUCAppIsPlayback(pid_t pid) {
+    return [[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier isEqualToString:@"com.multitracks.custommixplayer"];
+}
+
 /// Chromium and Electron apps (Chrome, Obsidian, VS Code...) ship a "<Name> Framework.framework" next to their code. They
 /// follow a mouse drag through the sequence of events the window server sends, so a text selection dragged with
 /// events posted straight to them doesn't follow the finger. Cached by app, as the scan is a directory listing.
@@ -777,6 +803,11 @@ static const NSTimeInterval kClickPressDuration = 0.04;
         return none;
     }
     TUCDirectTarget target = TUCResolveDirectTarget(location, self.missionControlMayBeOpen);
+    // Playback's alerts (a second window of its own over the main one) ignore a click posted straight to their window
+    // (TouchBridge fails there too) but take one that comes through the pointer, which travels to the finger and back.
+    if (target.valid && TUCAppIsPlayback(target.pid) && TUCWindowHasSameAppWindowBelow(target.pid, target.windowNumber)) {
+        return none;
+    }
     // A press in the top strip of a window may be on its title bar, whose double-click zooms the window and whose
     // drag moves it: those need the window server. Accessibility can't answer fast enough for a quick click.
     if (target.valid && location.y - target.origin.y < kTUCTitleStripPoints) {
