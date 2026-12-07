@@ -134,7 +134,7 @@ class TouchMyMac: NSObject, ObservableObject {
     @Published var isCursorAlwaysHidden = false
     /// Post clicks, drags and scrolls straight to the app under the finger instead of moving the pointer there.
     @Published var isDirectDeliveryEnabled = false
-    @Published var isPointerFollowingWhileScrolling = false
+    @Published var isPointerFollowingWhileScrolling = true
     @Published var isPointerHiddenWhenFollowScrolling = true
     /// A lone finger held still for 1 s opens the context menu (secondary click).
     @Published var isLongHoldRightClickEnabled = true
@@ -695,7 +695,7 @@ extension TouchMyMac {
             "isScrollInertiaEnabled" : true,
             "isCursorAlwaysHidden" : false,
             "isDirectDeliveryEnabled" : false,
-            "isPointerFollowingWhileScrolling" : false,
+            "isPointerFollowingWhileScrolling" : true,
             "isPointerHiddenWhenFollowScrolling" : true,
             "isLongHoldRightClickEnabled" : true,
             "scrollSpeedMultiplier" : 1.0,

@@ -2234,7 +2234,9 @@ static void TUCPostDockSwipe(uint16_t phase, double progress, double velocity) {
 }
 
 - (BOOL)canSwipeSpacesContinuously {
-    return TUCLoadSpaceSwipeFunctions();
+    // The dock reads this kind of swipe only from macOS 27 on; earlier versions ignore it, so there the swipe
+    // switches spaces with the keyboard shortcut instead.
+    return [NSProcessInfo processInfo].operatingSystemVersion.majorVersion >= 27 && TUCLoadSpaceSwipeFunctions();
 }
 
 - (void)beginSpaceSwipe {
