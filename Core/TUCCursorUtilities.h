@@ -95,6 +95,13 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)performClickAt:(CGPoint)aLocation;
 
+/// Moves the pointer by `delta` like a mouse does: a real pointer move, with the movement carried in the event so
+/// Mission Control and other hover-driven UI see a mouse that moved. It stays where it is put (nothing brings it back).
+- (void)movePointerByDelta:(CGPoint)delta;
+
+/// For the next `seconds`, mouse events carry no held modifier keys (the remote click keys must not turn a click into another one).
+- (void)ignoreHeldModifiersForClicksFor:(NSTimeInterval)seconds;
+
 /// Whether the frontmost app is a Chromium browser and the point is on a YouTube video (not its controls).
 /// `frame` receives the video's frame, so callers can tell its left half from its right half.
 - (BOOL)isYouTubeVideoAtLocation:(CGPoint)aLocation frame:(CGRect *)frame;

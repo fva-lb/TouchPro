@@ -67,6 +67,9 @@ static const CGFloat kScrollVerticalDominance = 1.5;
 
 // A touch session lasts from the first finger landing until all fingers lifted.
 @property NSInteger sessionMaxTouchCount;
+@property NSUInteger heldModifiers; // the modifier keys really held, from the keyboard (a click we post must not change them)
+@property CGPoint pointerBeforeTouch; // where the pointer was before the finger landed and moved it
+@property BOOL remoteClickTouch; // this touch landed while the remote click keys were held
 @property BOOL twoFingerTapPossible; // two fingers, both still close to where they landed
 @property BOOL pendingTwoFingerTap; // the cursor finger lifted first; waiting for the second one
 @property CGPoint pendingTwoFingerTapLocation;
@@ -503,6 +506,12 @@ static const NSTimeInterval kTwoFingerTapMaxDuration = 0.5;
         
         self.cursorTouch = touch;
         self.longHoldSecondaryClickFired = NO;
+        self.remoteClickTouch = [self remoteClickKeysHeld];
+        CGEventRef pointerEvent = CGEventCreate(NULL);
+        if (pointerEvent != NULL) {
+            self.pointerBeforeTouch = CGEventGetLocation(pointerEvent);
+            CFRelease(pointerEvent);
+        }
         self.cursorTouchQualifiedForTap = YES;
         self.cursorTouchDidHold = NO;
         self.cursorTouchBeganDate = [NSDate date];
@@ -521,7 +530,7 @@ static const NSTimeInterval kTwoFingerTapMaxDuration = 0.5;
         self.hasWindowButtonTapLocation = NO;
         self.hasSmallButtonTapLocation = NO;
         self.hasDirectionalButtonTapLocation = NO;
-        if (isOnSurface) {
+        if (isOnSurface && !self.remoteClickTouch) {
             [self lookUpControlAtLocation:[self convertScreenPointRelativeToAbsolute:point]];
         }
     }
@@ -997,6 +1006,9 @@ static void TUCPostOptionKey(bool down) {
 
 /// Whether the cursor finger has stayed a possible tap for the hold duration, making it a long press.
 - (BOOL)cursorTouchReachedHold {
+    if (self.remoteClickTouch) {
+        return NO; // a remote click touch never presses where the finger is
+    }
     // With holdDuration near 0 (Playback mode's direct-tap feel), a touch that lands near a window,
     // small or directional button would otherwise turn into a hold before Accessibility's answer is
     // even back, pressing at the finger's actual landing spot instead of the button it should click.
@@ -1032,8 +1044,30 @@ static void TUCPostOptionKey(bool down) {
  hold would make anyway) and open the context menu where the finger landed. Not on sliders, scroll bars or
  window chrome, which are dragged and may be held still mid-drag, and not once a second finger came.
  */
+/// Two fingers held still for a second, when two fingers click at the pointer: a right-click there.
+- (void)fireTwoFingerHoldIfNeeded {
+    if (!self.twoFingerTapClicksAtPointer || self.sessionMaxTouchCount != 2 || !self.postMouseEvents
+        || self.longHoldSecondaryClickFired || !self.twoFingerTapPossible || self.cursorTouchBeganDate == nil
+        || [self actionForGesture:TUCCursorGestureTapSecondFinger] != TUCCursorActionClickAtPointer) {
+        return;
+    }
+    NSArray<TUCTouch *> *touches = [[self activeTouches] allObjects];
+    if (touches.count != 2 || [self anyTouchMovedFromInitialLocation:touches]
+        || [[NSDate date] timeIntervalSinceDate:self.cursorTouchBeganDate] < kLongHoldSecondaryClickDuration) {
+        return;
+    }
+    self.longHoldSecondaryClickFired = YES;
+    self.missionControlMayBeOpen = NO;
+    TUCCursorUtilities *utils = [TUCCursorUtilities sharedInstance];
+    [utils ignoreHeldModifiersForClicksFor:0.5];
+    [utils performSecondaryClickAt:self.pointerBeforeTouch];
+}
+
 - (void)fireLongHoldSecondaryClickIfNeeded {
-    if (!self.longHoldSecondaryClickEnabled || !self.postMouseEvents || self.longHoldSecondaryClickFired
+    if (self.twoFingerTapClicksAtPointer) {
+        [self fireTwoFingerHoldIfNeeded];
+    }
+    if ((!self.longHoldSecondaryClickEnabled && !self.remoteClickTouch) || !self.postMouseEvents || self.longHoldSecondaryClickFired
         || !self.cursorTouch.isActive || !self.cursorTouchQualifiedForTap || self.sessionMaxTouchCount >= 2
         || self.cursorTouchStoppedMomentum || self.cursorTouchBeganDate == nil
         || self.controlUnderCursorTouch == TUCControlUnderTouchDraggable
@@ -1045,6 +1079,12 @@ static void TUCPostOptionKey(bool down) {
     }
     self.longHoldSecondaryClickFired = YES;
     TUCCursorUtilities *utils = [TUCCursorUtilities sharedInstance];
+    if (self.remoteClickTouch) {
+        // Remote click keys + a held finger: a right-click where the pointer is.
+        [utils ignoreHeldModifiersForClicksFor:0.5];
+        [utils performSecondaryClickAt:self.pointerBeforeTouch];
+        return;
+    }
     // Holding a finger on a YouTube video speeds it up to 2x, as on a tablet: no context menu there.
     if ([utils isYouTubeVideoAtLocation:[self convertScreenPointRelativeToAbsolute:self.cursorTouchStartLocation] frame:NULL]) {
         return;
@@ -2249,9 +2289,12 @@ static const CGFloat kFourFingerPinchMaxTravelMM = 12.0f;   // the centre may dr
     if (duration > kTwoFingerTapMaxDuration) {
         return;
     }
-    if ([self actionForGesture:TUCCursorGestureTapSecondFinger] == TUCCursorActionSecondaryClick) {
+    TUCCursorAction action = [self actionForGesture:TUCCursorGestureTapSecondFinger];
+    if (action == TUCCursorActionSecondaryClick) {
         self.missionControlMayBeOpen = NO;
         [[TUCCursorUtilities sharedInstance] performSecondaryClickAt:screenLocation];
+    } else if (action == TUCCursorActionClickAtPointer) {
+        [self clickAtPointer];
     }
 }
 
@@ -2344,8 +2387,78 @@ static const CGFloat kFourFingerPinchMaxTravelMM = 12.0f;   // the centre may dr
     return YES;
 }
 
+/// Moves the pointer by how far the fingers on the screen moved together since the last report.
+- (void)movePointerWithFingers {
+    CGFloat dx = 0, dy = 0;
+    NSArray<TUCTouch *> *touches = [[self activeTouches] allObjects];
+    for (TUCTouch *finger in touches) {
+        CGPoint now = [self convertScreenPointRelativeToAbsolute:finger.location];
+        CGPoint before = [self convertScreenPointRelativeToAbsolute:finger.previousLocation];
+        dx += (now.x - before.x) / touches.count;
+        dy += (now.y - before.y) / touches.count;
+    }
+    if (dx == 0 && dy == 0) {
+        return;
+    }
+    [[TUCCursorUtilities sharedInstance] movePointerByDelta:CGPointMake(dx, dy)];
+    CGEventRef here = CGEventCreate(NULL);
+    if (here != NULL) {
+        self.pointerBeforeTouch = CGEventGetLocation(here); // a hold or click after the move goes where the pointer ended up
+        CFRelease(here);
+    }
+}
+
+/// Whether the remote click keys are down right now.
+- (BOOL)remoteClickKeysHeld {
+    if (!self.remoteClickEnabled || self.remoteClickModifierMask == 0) {
+        return NO;
+    }
+    return (self.heldModifiers & self.remoteClickModifierMask) == self.remoteClickModifierMask;
+}
+
+/// Clicks where the pointer was before this touch moved it to the finger. The keys that may be held for it are kept out of
+/// the click, or Control would make it a right click.
+- (void)clickAtPointer {
+    CGPoint pointer = self.pointerBeforeTouch;
+    self.missionControlMayBeOpen = NO;
+    TUCCursorUtilities *utils = [TUCCursorUtilities sharedInstance];
+    [utils ignoreHeldModifiersForClicksFor:0.5];
+    [utils performClickAt:pointer];
+    if ([self.delegate respondsToSelector:@selector(touchDidTapAtScreenLocation:)]) {
+        [self.delegate touchDidTapAtScreenLocation:pointer];
+    }
+}
+
 - (void)performMouseEventForGesture:(TUCCursorGesture)gesture {
     TUCTouch *touch = self.cursorTouch;
+
+    // Two fingers click at the pointer: a landing finger must not drag the pointer under the hand, where the user can't see
+    // it and it is no longer where the click should go. It travels to the finger when it clicks, presses or scrolls.
+    if (gesture == TUCCursorGestureTouchDown
+        && (self.twoFingerTapClicksAtPointer || self.twoFingersMovePointer)) {
+        return;
+    }
+
+    // Two fingers that move the pointer instead of scrolling: relative, like a trackpad, for fine adjustments with the
+    // fingers off it. Two-finger scrolling gives way to this; one finger still scrolls.
+    if (self.twoFingersMovePointer && gesture == TUCCursorGestureDrag && self.sessionMaxTouchCount >= 2) {
+        // Only while both fingers are down: when one lifts, the scroll code must not take the pointer to that finger.
+        if ([[self activeTouches] count] == 2 && self.cursorTouch.isActive) {
+            [self movePointerWithFingers];
+        }
+        return;
+    }
+
+    if (self.remoteClickTouch && self.sessionMaxTouchCount < 2
+        && (gesture == TUCCursorGestureTouchDown || gesture == TUCCursorGestureTap || gesture == TUCCursorGestureLongPress
+            || gesture == TUCCursorGestureDrag || gesture == TUCCursorGestureHoldAndDrag)) {
+        if (gesture == TUCCursorGestureTap && !self.longHoldSecondaryClickFired) {
+            [self clickAtPointer];
+        } else if (gesture == TUCCursorGestureDrag && self.cursorTouch.isActive && [[self activeTouches] count] == 1) {
+            [self movePointerWithFingers]; // the finger moves the pointer, like a trackpad
+        }
+        return; // the finger taps or moves the pointer; it doesn't move the pointer, scroll or drag
+    }
     
     // A tap clicks where the finger landed: a finger drifts a little as it flattens and lifts.
     CGPoint screenLocation = [self convertScreenPointRelativeToAbsolute:
@@ -2423,6 +2536,10 @@ static const CGFloat kFourFingerPinchMaxTravelMM = 12.0f;   // the centre may dr
         case TUCCursorActionSecondaryClick:
             self.missionControlMayBeOpen = NO;
             [utils performSecondaryClickAt: screenLocation];
+            break;
+
+        case TUCCursorActionClickAtPointer:
+            [self clickAtPointer];
             break;
             
         case TUCCursorActionScroll: {
@@ -2769,6 +2886,19 @@ static const CGFloat kFourFingerPinchMaxTravelMM = 12.0f;   // the centre may dr
     if(self = [super init]) {
         self.touchSet = [NSMutableSet new];
         self.postMouseEvents = YES;
+
+        // The keys held right now. Not read from the system's combined state: a click posted with no flags resets that
+        // state, so a second remote click would need the keys let go and pressed again.
+        self.heldModifiers = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
+        __weak typeof(self) weakSelf = self;
+        void (^trackModifiers)(NSEvent *) = ^(NSEvent *event) {
+            weakSelf.heldModifiers = event.modifierFlags;
+        };
+        [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:trackModifiers];
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *event) {
+            trackModifiers(event);
+            return event;
+        }];
         
         self.cursorTouchQualifiedForTap = NO;
         

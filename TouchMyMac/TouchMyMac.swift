@@ -138,6 +138,13 @@ class TouchMyMac: NSObject, ObservableObject {
     @Published var isPointerHiddenWhenFollowScrolling = true
     /// A lone finger held still for 1 s opens the context menu (secondary click).
     @Published var isLongHoldRightClickEnabled = true
+    /// Remote click: with the keys held, a tap anywhere clicks where the pointer is. `remoteClickKeys` picks the combination.
+    @Published var isRemoteClickEnabled = true
+    @Published var remoteClickKeys = 0
+    /// What two fingers tapping at once do: right-click (false) or click where the pointer is (true).
+    @Published var twoFingerTapClicksAtPointer = false
+    /// Moving two fingers moves the pointer (true) or scrolls (false).
+    @Published var twoFingersMovePointer = false
     @Published var scrollSpeedMultiplier: CGFloat = 1.0
     @Published var pinchZoomSpeed: CGFloat = 1.5
     @Published var scrollInertiaDecelerationPerFrame: CGFloat = 0.92
@@ -591,6 +598,7 @@ class TouchMyMac: NSObject, ObservableObject {
         case .drag: return "Drag"
         case .click: return "Click"
         case .secondaryClick: return "Secondary Click"
+        case .clickAtPointer: return "Click at Pointer"
         case .scroll: return "Scroll"
         case .magnify: return "Magnify"
         case .missionControl: return "Mission Control"
@@ -698,6 +706,10 @@ extension TouchMyMac {
             "isPointerFollowingWhileScrolling" : true,
             "isPointerHiddenWhenFollowScrolling" : true,
             "isLongHoldRightClickEnabled" : true,
+            "isRemoteClickEnabled" : true,
+            "remoteClickKeys" : 0,
+            "twoFingerTapClicksAtPointer" : false,
+            "twoFingersMovePointer" : false,
             "scrollSpeedMultiplier" : 1.0,
             "pinchZoomSpeed" : 1.5,
             "scrollInertiaDecelerationPerFrame" : 0.92,
@@ -738,6 +750,10 @@ extension TouchMyMac {
             $isPointerFollowingWhileScrolling.assign(to: \.pointerFollowsWhileScrolling, on: touchManager),
             $isPointerHiddenWhenFollowScrolling.assign(to: \.hidesPointerWhenFollowScrolling, on: touchManager),
             $isLongHoldRightClickEnabled.assign(to: \.longHoldSecondaryClickEnabled, on: touchManager),
+            $isRemoteClickEnabled.assign(to: \.remoteClickEnabled, on: touchManager),
+            $twoFingersMovePointer.assign(to: \.twoFingersMovePointer, on: touchManager),
+            $twoFingerTapClicksAtPointer.assign(to: \.twoFingerTapClicksAtPointer, on: touchManager),
+            $remoteClickKeys.map { Self.remoteClickModifierMask(for: $0) }.assign(to: \.remoteClickModifierMask, on: touchManager),
             $scrollSpeedMultiplier.assign(to: \.scrollSpeedMultiplier, on: touchManager),
             $pinchZoomSpeed.assign(to: \.pinchZoomSpeed, on: touchManager),
             $scrollInertiaDecelerationPerFrame.assign(to: \.scrollInertiaDecelerationPerFrame, on: touchManager),
@@ -793,6 +809,14 @@ extension TouchMyMac {
         touchManager.hidesPointerWhenFollowScrolling = isPointerHiddenWhenFollowScrolling
         isLongHoldRightClickEnabled = defaults.bool(forKey: "isLongHoldRightClickEnabled")
         touchManager.longHoldSecondaryClickEnabled = isLongHoldRightClickEnabled
+        isRemoteClickEnabled = defaults.bool(forKey: "isRemoteClickEnabled")
+        remoteClickKeys = defaults.integer(forKey: "remoteClickKeys")
+        twoFingerTapClicksAtPointer = defaults.bool(forKey: "twoFingerTapClicksAtPointer")
+        touchManager.twoFingerTapClicksAtPointer = twoFingerTapClicksAtPointer
+        touchManager.remoteClickEnabled = isRemoteClickEnabled
+        twoFingersMovePointer = defaults.bool(forKey: "twoFingersMovePointer")
+        touchManager.twoFingersMovePointer = twoFingersMovePointer
+        touchManager.remoteClickModifierMask = Self.remoteClickModifierMask(for: remoteClickKeys)
         touchManager.hidesCursorAlways = isCursorAlwaysHidden
         scrollSpeedMultiplier = CGFloat(defaults.double(forKey: "scrollSpeedMultiplier"))
         pinchZoomSpeed = CGFloat(defaults.double(forKey: "pinchZoomSpeed"))
@@ -833,6 +857,10 @@ extension TouchMyMac {
         defaults.set(isPointerFollowingWhileScrolling, forKey: "isPointerFollowingWhileScrolling")
         defaults.set(isPointerHiddenWhenFollowScrolling, forKey: "isPointerHiddenWhenFollowScrolling")
         defaults.set(isLongHoldRightClickEnabled, forKey: "isLongHoldRightClickEnabled")
+        defaults.set(isRemoteClickEnabled, forKey: "isRemoteClickEnabled")
+        defaults.set(remoteClickKeys, forKey: "remoteClickKeys")
+        defaults.set(twoFingerTapClicksAtPointer, forKey: "twoFingerTapClicksAtPointer")
+        defaults.set(twoFingersMovePointer, forKey: "twoFingersMovePointer")
         defaults.set(Double(scrollSpeedMultiplier), forKey: "scrollSpeedMultiplier")
         defaults.set(Double(pinchZoomSpeed), forKey: "pinchZoomSpeed")
         defaults.set(Double(scrollInertiaDecelerationPerFrame), forKey: "scrollInertiaDecelerationPerFrame")
@@ -904,6 +932,18 @@ extension TouchMyMac: TUCTouchDelegate {
     }
 
     
+    /// The modifier keys (as CGEventFlags) of each remote click choice, in the order the picker lists them.
+    static func remoteClickModifierMask(for choice: Int) -> UInt {
+        let control: UInt = 0x40000, option: UInt = 0x80000, command: UInt = 0x100000, shift: UInt = 0x20000
+        switch choice {
+        case 1: return control | command
+        case 2: return option | command
+        case 3: return control | shift
+        case 4: return control | option | command
+        default: return control | option
+        }
+    }
+
     func action(for gesture: TUCCursorGesture) -> TUCCursorAction {
         let action: TUCCursorAction
         switch gesture {
@@ -923,7 +963,11 @@ extension TouchMyMac: TUCTouchDelegate {
             action = .drag
             
         case .TUCCursorGestureTapSecondFinger:
-            action = isSecondaryClickEnabled ? .secondaryClick : .none
+            if twoFingerTapClicksAtPointer {
+                action = .clickAtPointer
+            } else {
+                action = isSecondaryClickEnabled ? .secondaryClick : .none
+            }
             
         case .TUCCursorGestureTwoFingerDrag:
             action = .scroll
@@ -1076,7 +1120,7 @@ extension TouchMyMac {
                    L("Specifies which screen should receive the touch events."))
             
         case \.isSecondaryClickEnabled:
-            return(L("Secondary Click"),
+            return(L("Mouse Right-Click"),
                    L("Tap the screen with two fingers at once to secondary click at the first finger, like on a Mac trackpad."))
             
         case \.isMagnificationEnabled:
@@ -1130,6 +1174,22 @@ extension TouchMyMac {
         case \.errorResistance:
             return(L("Error Resistance"),
                    L("If your touchscreen is really unreliable at reporting touches, increase this slider to make inputs more stable at the cost of higher latency in detecting liftoffs."))
+
+        case \.isRemoteClickEnabled:
+            return(L("Remote Click"),
+                   L("Hold the keys below and tap anywhere on the screen: the click goes where the pointer is, not where your finger touched. Drag a finger to park the pointer on something you can't reach with a finger (like a Dock that grows), let go, then hold the keys and tap anywhere. Holding a finger for one second with the keys down right-clicks at the pointer, and moving a finger moves the pointer."))
+
+        case \.twoFingersMovePointer:
+            return(L("Two-Finger Move"),
+                   L("What moving two fingers together does: scroll, or move the pointer like a trackpad, for fine adjustments with your fingers off it. Moving the pointer means two-finger scrolling is not available (one finger still scrolls)."))
+
+        case \.remoteClickKeys:
+            return(L("Remote Click Keys"),
+                   L("The keys to hold for a remote click."))
+
+        case \.twoFingerTapClicksAtPointer:
+            return(L("Two-Finger Tap"),
+                   L("What tapping with two fingers at once does: a right-click, or a click where the pointer is (like Remote Click, with no keys). With the click at the pointer, holding two fingers still for one second right-clicks there, and holding one finger for one second right-clicks where the finger is."))
 
         case \.isLongHoldRightClickEnabled:
             return(L("Hold 1 Second to Right-Click"),

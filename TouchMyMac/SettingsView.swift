@@ -328,21 +328,42 @@ struct SettingsView: View {
 
     /// Secondary click choices combined into one picker: bit 1 = two-finger tap, bit 2 = one-finger hold.
     private var secondaryClickMode: Binding<Int> {
-        Binding(get: { (model.isSecondaryClickEnabled ? 1 : 0) | (model.isLongHoldRightClickEnabled ? 2 : 0) },
+        Binding(get: { (model.isSecondaryClickEnabled && !model.twoFingerTapClicksAtPointer ? 1 : 0) | (model.isLongHoldRightClickEnabled ? 2 : 0) },
                 set: { value in
-                    model.isSecondaryClickEnabled = value & 1 != 0
+                    // When two fingers click at the pointer, they can't also right-click: only the hold is left.
+                    model.isSecondaryClickEnabled = value & 1 != 0 && !model.twoFingerTapClicksAtPointer
                     model.isLongHoldRightClickEnabled = value & 2 != 0
                 })
+    }
+
+    /// What moving two fingers does: 0 scroll, 1 move the pointer.
+    private var twoFingerMoveMode: Binding<Int> {
+        Binding(get: { model.twoFingersMovePointer ? 1 : 0 }, set: { model.twoFingersMovePointer = $0 == 1 })
+    }
+
+    /// What a two-finger tap does: 0 nothing, 1 right-click, 2 click where the pointer is. Right-click is only
+    /// offered while the Mouse Right-Click setting includes the two-finger tap. Choosing the pointer click hands the
+    /// right-click over to the one-finger hold.
+    private var twoFingerTapMode: Binding<Int> {
+        Binding(get: { model.twoFingerTapClicksAtPointer ? 2 : (model.isSecondaryClickEnabled ? 1 : 0) },
+                set: { value in
+                    model.twoFingerTapClicksAtPointer = value == 2
+                    model.isSecondaryClickEnabled = value == 1
+                    if value == 2 {
+                        model.isLongHoldRightClickEnabled = true
+                    }
+                })
+    }
+
+    private var twoFingerTapOptions: [(Int, String)] {
+        model.isSecondaryClickEnabled
+            ? [(0, L("Off")), (1, L("Right-Click")), (2, L("Click at the Pointer"))]
+            : [(0, L("Off")), (2, L("Click at the Pointer"))]
     }
 
     private var gesturesPane: some View {
         VStack(alignment: .leading, spacing: 18) {
             SettingsGroup(title: "Gesture Toggles") {
-                pickerRow(labels: (L("Secondary Click"),
-                                   L("How to right-click with a finger: tap with two fingers at once (like a Mac trackpad), hold one finger still for one second (not on sliders, scroll bars or title bars), or both.")),
-                          selection: secondaryClickMode,
-                          options: [(0, L("Off")), (1, L("Two-Finger Tap")), (2, L("One-Finger Hold (1 s)")), (3, L("Both"))])
-                sectionDivider
                 settingToggleRow(labels: model.uiLabels(for: \.isMagnificationEnabled), isOn: $model.isMagnificationEnabled)
                 sectionDivider
                 settingToggleRow(labels: model.uiLabels(for: \.isThreeFingerSwipeEnabled), isOn: $model.isThreeFingerSwipeEnabled)
@@ -357,6 +378,34 @@ struct SettingsView: View {
                 settingToggleRow(labels: model.uiLabels(for: \.isFourFingerSwipeUpKeyboardEnabled), isOn: $model.isFourFingerSwipeUpKeyboardEnabled)
                 sectionDivider
                 settingToggleRow(labels: model.uiLabels(for: \.isFourFingerPinchAppsEnabled), isOn: $model.isFourFingerPinchAppsEnabled)
+            }
+
+            SettingsGroup(title: "Remote Mouse Pointer") {
+                pickerRow(labels: model.uiLabels(for: \.twoFingerTapClicksAtPointer),
+                          selection: twoFingerTapMode,
+                          options: twoFingerTapOptions)
+                sectionDivider
+                pickerRow(labels: model.uiLabels(for: \.twoFingersMovePointer),
+                          selection: twoFingerMoveMode,
+                          options: [(0, L("Scroll")), (1, L("Move the Pointer"))])
+                sectionDivider
+                pickerRow(labels: (L("Mouse Right-Click"),
+                                   model.twoFingerTapClicksAtPointer
+                                   ? L("How to right-click with a finger: hold one finger still for one second (not on sliders, scroll bars or title bars). Two fingers click at the pointer instead.")
+                                   : L("How to right-click with a finger: tap with two fingers at once (like a Mac trackpad), hold one finger still for one second (not on sliders, scroll bars or title bars), or both.")),
+                          selection: secondaryClickMode,
+                          options: model.twoFingerTapClicksAtPointer
+                              ? [(0, L("Off")), (2, L("One-Finger Hold (1 s)"))]
+                              : [(0, L("Off")), (1, L("Two-Finger Tap")), (2, L("One-Finger Hold (1 s)")), (3, L("Both"))])
+                sectionDivider
+                settingToggleRow(labels: model.uiLabels(for: \.isRemoteClickEnabled), isOn: $model.isRemoteClickEnabled,
+                                 expansion: model.isRemoteClickEnabled ? disclosure("remoteClick") : nil)
+                nestedRows(isVisible: model.isRemoteClickEnabled && disclosure("remoteClick").wrappedValue) {
+                    sectionDivider
+                    pickerRow(labels: model.uiLabels(for: \.remoteClickKeys), selection: $model.remoteClickKeys,
+                              options: [(0, "Control + Option"), (1, "Control + Command"), (2, "Option + Command"),
+                                        (3, "Control + Shift"), (4, "Control + Option + Command")])
+                }
             }
 
             SettingsGroup(title: "Shortcut Mapping") {

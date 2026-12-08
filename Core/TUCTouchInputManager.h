@@ -207,6 +207,21 @@ NS_ASSUME_NONNULL_BEGIN
 @property BOOL longHoldSecondaryClickEnabled;
 
 /**
+ Remote click: while the keys in `remoteClickModifierMask` (CGEventFlags: control, option, command, shift) are held,
+ a single tap anywhere clicks where the pointer already is, so the pointer can be parked on something the finger can't
+ reach (a growing Dock) and clicked from elsewhere. Other things the finger does while the keys are held are ignored.
+ */
+@property BOOL remoteClickEnabled;
+@property NSUInteger remoteClickModifierMask;
+
+/// A two-finger tap clicks where the pointer is (and two fingers held for a second right-click there). Default NO.
+/// While this and `twoFingersMovePointer` are both off, no two-finger pointer logic runs, so two-finger scrolling is untouched.
+@property BOOL twoFingerTapClicksAtPointer;
+
+/// Moving two fingers together moves the pointer (relative, like a trackpad) instead of scrolling. Default NO.
+@property BOOL twoFingersMovePointer;
+
+/**
  Enables/disables four-finger swipe up recognition for the floating keyboard.
  Default value is YES.
  */

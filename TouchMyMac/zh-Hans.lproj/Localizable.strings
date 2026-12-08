@@ -89,6 +89,7 @@
 "Assign Mouse Events to" = "把鼠标事件分配给";
 "Specifies which screen should receive the touch events." = "指定哪块屏幕接收触摸事件。";
 "Secondary Click" = "辅助点按";
+"Mouse Right-Click" = "鼠标右键";
 "Tap the screen with two fingers at once to secondary click at the first finger, like on a Mac trackpad." = "两根手指同时轻点屏幕，在第一根手指的位置辅助点按（右键），和 Mac 触控板一样。";
 "Magnification" = "缩放";
 "Pinch two fingers to increase or decrease the size of the content. (EXPERIMENTAL)" = "双指捏合来放大或缩小内容。（实验性）";
@@ -173,3 +174,17 @@
 "Your touchscreen stays in the multi-touch mode TouchPro uses until it loses power. To use the touch built into macOS again, unplug the touchscreen's USB cable and plug it back in." = "触摸屏会保持 TouchPro 使用的多点触控模式，直到断电。要重新使用 macOS 自带的触控，请拔下触摸屏的 USB 线再重新插上。";
 "Don't show this again" = "不再显示此提示";
 "Pointer" = "指针";
+
+"Remote Click" = "远程点按";
+"Hold the keys below and tap anywhere on the screen: the click goes where the pointer is, not where your finger touched. Drag a finger to park the pointer on something you can't reach with a finger (like a Dock that grows), let go, then hold the keys and tap anywhere. Holding a finger for one second with the keys down right-clicks at the pointer, and moving a finger moves the pointer." = "按住下面的按键并轻点屏幕任意位置：点按会发生在指针所在处，而不是手指触碰处。先拖动手指把指针停在手指够不到的地方（比如会放大的程序坞），松开后按住按键再轻点任意位置。按住按键的同时单指按住一秒，会在指针所在处右键点按，移动一根手指会移动指针。";
+"Remote Click Keys" = "远程点按按键";
+"The keys to hold for a remote click." = "远程点按时需要按住的按键。";
+"What tapping with two fingers at once does: a right-click, or a click where the pointer is (like Remote Click, with no keys). With the click at the pointer, holding two fingers still for one second right-clicks there, and holding one finger for one second right-clicks where the finger is." = "同时用两根手指轻点时的动作：右键点按，或在指针所在处点按（类似远程点按，但无需按键）。选择在指针处点按后，两根手指按住不动一秒会在指针处右键点按，单指按住一秒会在手指处右键点按。";
+"Right-Click" = "右键点按";
+"Click at the Pointer" = "在指针处点按";
+"How to right-click with a finger: hold one finger still for one second (not on sliders, scroll bars or title bars). Two fingers click at the pointer instead." = "手指右键点按方式：单指按住不动一秒（滑块、滚动条、标题栏上无效）。两根手指改为在指针处点按。";
+
+"Remote Mouse Pointer" = "远程鼠标指针";
+"Two-Finger Move" = "两指移动";
+"What moving two fingers together does: scroll, or move the pointer like a trackpad, for fine adjustments with your fingers off it. Moving the pointer means two-finger scrolling is not available (one finger still scrolls)." = "两根手指一起移动时的动作：滚动，或像触控板一样移动指针，便于手指离开指针后精细调整。移动指针时无法使用两指滚动（单指仍可滚动）。";
+"Move the Pointer" = "移动指针";

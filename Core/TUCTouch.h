@@ -45,7 +45,8 @@ typedef NS_ENUM(NSUInteger, TUCCursorAction) {
     TUCCursorActionFloatingKeyboard,
     TUCCursorActionHideFloatingKeyboard,
     TUCCursorActionSwitchToLeftSpace,
-    TUCCursorActionSwitchToRightSpace
+    TUCCursorActionSwitchToRightSpace,
+    TUCCursorActionClickAtPointer // clicks where the pointer already is, not where the fingers landed
 };
 
 

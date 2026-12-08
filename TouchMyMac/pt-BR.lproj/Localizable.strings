@@ -85,6 +85,7 @@
 "Assign Mouse Events to" = "Enviar os eventos do mouse para";
 "Specifies which screen should receive the touch events." = "Define qual tela recebe os eventos de toque.";
 "Secondary Click" = "Clique secundário";
+"Mouse Right-Click" = "Clique direito do mouse";
 "Tap the screen with two fingers at once to secondary click at the first finger, like on a Mac trackpad." = "Toque na tela com dois dedos ao mesmo tempo para dar um clique secundário no primeiro dedo, como no trackpad do Mac.";
 "How to right-click with a finger: tap with two fingers at once (like a Mac trackpad), hold one finger still for one second (not on sliders, scroll bars or title bars), or both." = "Como dar clique direito com o dedo: tocar com dois dedos ao mesmo tempo (como no trackpad do Mac), segurar um dedo parado por um segundo (não vale em controles deslizantes, barras de rolagem ou barras de título), ou os dois.";
 "Off" = "Desligado";
@@ -196,3 +197,17 @@
 "Your touchscreen stays in the multi-touch mode TouchPro uses until it loses power. To use the touch built into macOS again, unplug the touchscreen's USB cable and plug it back in." = "A sua tela de toque continua no modo multitoque que o TouchPro usa até perder energia. Para voltar a usar o toque nativo do macOS, desconecte o cabo USB da tela de toque e conecte de novo.";
 "Don't show this again" = "Não mostrar este aviso novamente";
 "Pointer" = "Ponteiro";
+
+"Remote Click" = "Clique remoto";
+"Hold the keys below and tap anywhere on the screen: the click goes where the pointer is, not where your finger touched. Drag a finger to park the pointer on something you can't reach with a finger (like a Dock that grows), let go, then hold the keys and tap anywhere. Holding a finger for one second with the keys down right-clicks at the pointer, and moving a finger moves the pointer." = "Segure as teclas abaixo e toque em qualquer lugar da tela: o clique vai para onde o ponteiro está, não para onde o dedo tocou. Arraste um dedo para deixar o ponteiro em algo que o dedo não alcança (como um Dock que cresce), solte, depois segure as teclas e toque em qualquer lugar. Segurar um dedo por um segundo com as teclas apertadas dá o clique direito onde o ponteiro está, e mover um dedo move o ponteiro.";
+"Remote Click Keys" = "Teclas do clique remoto";
+"The keys to hold for a remote click." = "As teclas para segurar no clique remoto.";
+"What tapping with two fingers at once does: a right-click, or a click where the pointer is (like Remote Click, with no keys). With the click at the pointer, holding two fingers still for one second right-clicks there, and holding one finger for one second right-clicks where the finger is." = "O que acontece ao tocar com dois dedos ao mesmo tempo: um clique direito, ou um clique onde o ponteiro está (como o clique remoto, sem teclas). Com o clique no ponteiro, segurar dois dedos parados por um segundo dá o clique direito ali, e segurar um dedo por um segundo dá o clique direito onde o dedo está.";
+"Right-Click" = "Clique direito";
+"Click at the Pointer" = "Clicar onde está o ponteiro";
+"How to right-click with a finger: hold one finger still for one second (not on sliders, scroll bars or title bars). Two fingers click at the pointer instead." = "Como dar o clique direito com o dedo: segure um dedo parado por um segundo (não em controles deslizantes, barras de rolagem ou barras de título). Os dois dedos clicam no ponteiro.";
+
+"Remote Mouse Pointer" = "Ponteiro do mouse remoto";
+"Two-Finger Move" = "Mover com dois dedos";
+"What moving two fingers together does: scroll, or move the pointer like a trackpad, for fine adjustments with your fingers off it. Moving the pointer means two-finger scrolling is not available (one finger still scrolls)." = "O que acontece ao mover dois dedos juntos: rolar, ou mover o ponteiro como um trackpad, para ajustes finos com os dedos longe dele. Mover o ponteiro significa que a rolagem com dois dedos fica indisponível (um dedo ainda rola).";
+"Move the Pointer" = "Mover o ponteiro";

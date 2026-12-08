@@ -889,14 +889,24 @@ static const NSTimeInterval kClickPressDuration = 0.04;
     });
 }
 
+static NSDate *TUCIgnoreModifiersUntil;
+
+- (void)ignoreHeldModifiersForClicksFor:(NSTimeInterval)seconds {
+    TUCIgnoreModifiersUntil = [NSDate dateWithTimeIntervalSinceNow:seconds];
+}
+
 - (void)postMouseEvent:(CGEventRef)event target:(TUCDirectTarget)target {
+    BOOL ignoreModifiers = TUCIgnoreModifiersUntil != nil && [TUCIgnoreModifiersUntil timeIntervalSinceNow] > 0;
     if (!target.valid) {
         [self pointerWillMoveTo:CGEventGetLocation(event)];
+        if (ignoreModifiers) {
+            CGEventSetFlags(event, 0);
+        }
         CGEventPost(kCGHIDEventTap, event);
         return;
     }
     CGEventSetIntegerValueField(event, kCGMouseEventNumber, self.directEventNumber);
-    CGEventSetFlags(event, CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState)
+    CGEventSetFlags(event, ignoreModifiers ? 0 : CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState)
                     & (kCGEventFlagMaskShift | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand));
     TUCPostEventDirect(event, target);
 }
@@ -926,6 +936,31 @@ static const CFTimeInterval kPointerRestoreDelaySystemGesture = 0.4;
         CGWarpMouseCursorPosition(aLocation);
         CGAssociateMouseAndMouseCursorPosition(true);
     }
+}
+
+- (void)movePointerByDelta:(CGPoint)delta {
+    [self postPendingClickUp];
+    self.pointerRestoreToken++; // a pointer return still waiting must not undo this move
+    if (self.pointerHiddenForReturn) {
+        CGDisplayShowCursor(kCGNullDirectDisplay);
+        self.pointerHiddenForReturn = NO;
+    }
+    self.hasSavedPointer = NO;
+    CGPoint from = [self currentCursorLocation];
+    CGPoint to = CGPointMake(from.x + delta.x, from.y + delta.y);
+    // Warp first so the pointer itself is moved (and shown) whatever the front app does with the move event, then post
+    // the event so hover-driven UI, like the close button of a space in Mission Control, sees the mouse arrive.
+    CGWarpMouseCursorPosition(to);
+    CGAssociateMouseAndMouseCursorPosition(true);
+    CGEventRef event = CGEventCreateMouseEvent(NULL, kCGEventMouseMoved, to, kCGMouseButtonLeft);
+    if (event == NULL) {
+        return;
+    }
+    CGEventSetIntegerValueField(event, kCGMouseEventClickState, 0);
+    CGEventSetDoubleValueField(event, kCGMouseEventDeltaX, delta.x);
+    CGEventSetDoubleValueField(event, kCGMouseEventDeltaY, delta.y);
+    CGEventPost(kCGHIDEventTap, event);
+    CFRelease(event);
 }
 
 - (void)moveCursorTo:(CGPoint)aLocation {
